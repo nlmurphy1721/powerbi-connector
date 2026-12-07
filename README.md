@@ -68,6 +68,14 @@ Broadly, the connector's Navigator entries fall into two categories:
 - **Fixed tables** — entries like **Constituent (all)**, **Gift**, and **Event** that load directly with no extra input required. These also preview quickly in Power Query's Navigator and query editor, so they're generally the most performant option whenever the data you need is already covered by one.
 - **Function-based entries** — entries like **Constituent (filtered)** and **Event participants (by event ID)** that require you to supply one or more parameters (for example, a constituent code, or an event ID) before they'll return data. The Query folders described below are also function-based: **Query by ID** and **Ad hoc query** each need at least a query ID or query definition to run.
 
+### Financial Edge NXT Accounts Payable
+
+The **Accounts Payable** folder (next to **General Ledger**) has:
+
+- **Vendor** — every vendor, with its status, balance due, payment method, 1099 flag and primary address.
+- **Invoice** — every invoice, with vendor, invoice date, amount, balance, amount due, approval and post status.
+- **Invoice payments (by invoice ID)** — the payments applied to one invoice. The Accounts Payable API has no payment list, so payments can only be read invoice by invoice: load **Invoice**, filter it down to the invoices you need (for example by `invoice_date`), then use Power Query's **Invoke Custom Function** with this function on the `invoice_id` column and expand the result. Each invoice is a separate API call, so filter first.
+
 ### A note on working with function-based entries
 
 Power Query re-evaluates every step of a query from scratch whenever you add or change a step while building a report — this is standard Power Query behavior for any data source, not something specific to this connector. It's barely noticeable for fixed tables, but for function-based entries — and especially the Query feature below, which starts a job on the Query API and polls until it completes — every edit you make while shaping your report re-runs that whole call again, which can make report-building noticeably slow.

@@ -1,0 +1,15 @@
+table 'GL - Account custom fields'
+	lineageTag: c7a7a109-eee2-4a3b-badf-7d9e0452b0af
+
+	partition 'GL - Account custom fields' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Data = Folder{[Key="Account custom fields"]}[Data]
+				in
+				    Data
+
+	annotation PBI_ResultType = Table

@@ -102,6 +102,13 @@ table 'Smoke Test'
 				    ROW("Query", "GL - Budget detail (multi select)", "Rows", COUNTROWS('GL - Budget detail (multi select)')),
 				    ROW("Query", "GL - Budget detail lines list", "Rows", COUNTROWS('GL - Budget detail lines list')),
 				    ROW("Query", "GL - Budget detail lines list periods", "Rows", COUNTROWS('GL - Budget detail lines list periods')),
+				    ROW("Query", "GL - Account custom fields", "Rows", COUNTROWS('GL - Account custom fields')),
+				    ROW("Query", "GL - Account default transaction codes", "Rows", COUNTROWS('GL - Account default transaction codes')),
+				    ROW("Query", "GL - Project contacts", "Rows", COUNTROWS('GL - Project contacts')),
+				    ROW("Query", "GL - Project contact methods", "Rows", COUNTROWS('GL - Project contact methods')),
+				    ROW("Query", "GL - Project custom fields", "Rows", COUNTROWS('GL - Project custom fields')),
+				    ROW("Query", "GL - Project notes", "Rows", COUNTROWS('GL - Project notes')),
+				    ROW("Query", "GL - Journal entry batch", "Rows", COUNTROWS('GL - Journal entry batch')),
 				    ROW("Query", "FEQ - By ID - General Ledger", "Rows", COUNTROWS('FEQ - By ID - General Ledger'))
 				  )
 				RETURN
