@@ -122,6 +122,8 @@ Q += [
 for name, key in [("GL - Account", "Account"), ("GL - Project", "Project"),
                   ("GL - Transaction code list", "Transaction code list"), ("GL - Budget scenario list", "Budget scenario list")]:
     Q.append(("General Ledger", name, "General Ledger", leaf(key)))
+for name, key in [("AP - Vendor", "Vendor"), ("AP - Invoice", "Invoice")]:
+    Q.append(("Accounts Payable", name, "Accounts Payable", leaf(key)))
 Q.append(("FE Query", "FEQ - By ID - General Ledger", "FinancialEdgeNXTQuery", f'{leaf("queryById")}({FE_QUERY_ID}, "General Ledger")'))
 
 GROUPS = []

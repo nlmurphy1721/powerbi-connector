@@ -351,6 +351,9 @@ BaseUrl = "https://api.sky.blackbaud.com";
 // todo: this isn't a universal value - it can vary on a per-endpoint basis
 DefaultRecLimit = 5000; 
 
+// The Accounts Payable API's list endpoints (vendors, invoices) accept a limit of at most 500
+APRecLimit = 500;
+
 // requests to SKY API require a subscription key
 DefaultRequestHeaders = [
     #"Bb-Api-Subscription-Key" = LoadFromResource("subscription_key.txt")
@@ -401,7 +404,7 @@ GetRENXTNavTableRows = () as list =>
 
 GetFENXTNavTableRows = () as list =>
     let
-        branches = {branchGeneralLedger},
+        branches = {branchGeneralLedger, branchAccountsPayable},
         branchRows = GetNavTableRows(branches),
 
         // add a "Financial Edge NXT Query" folder exposing the same Query feature as RE above, but
@@ -542,6 +545,7 @@ branchFundraising = "Fundraising";
 branchGifts = "Gifts";
 branchOpportunities = "Opportunities";
 branchGeneralLedger = "General Ledger";
+branchAccountsPayable = "Accounts Payable";
 branchEvents = "Events";
 
 // define the schema table
@@ -626,7 +630,12 @@ SchemaTable = #table(
         {"Budget detail", BudgetDetailType, BudgetDetailFiltered.Contents, branchGeneralLedger, BudgetDetailLayout, DefaultRecLimit, false},
         {"Budget detail (multi select)", BudgetDetailType, BudgetDetailMultiFiltered.Contents, branchGeneralLedger, BudgetDetailLayout, DefaultRecLimit, false},
         {"Budget detail lines list", BudgetDetailLinesListType, BudgetDetailLinesListFiltered.Contents, branchGeneralLedger, BudgetDetailLinesListLayout, DefaultRecLimit, false},
-        {"Budget detail lines list periods", BudgetDetailLinesListType, BudgetDetailLinesListPeriodsLayout.Contents, branchGeneralLedger, BudgetDetailLinesListPeriodsLayout, DefaultRecLimit, false}
+        {"Budget detail lines list periods", BudgetDetailLinesListType, BudgetDetailLinesListPeriodsLayout.Contents, branchGeneralLedger, BudgetDetailLinesListPeriodsLayout, DefaultRecLimit, false},
+
+        // Accounts Payable - the AP list endpoints cap a page at 500 records (APRecLimit), not DefaultRecLimit
+        {"Vendor", VendorListType, urlAPVendors, branchAccountsPayable, VendorLayout, APRecLimit, false},
+        {"Invoice", InvoiceListType, urlAPInvoices, branchAccountsPayable, InvoiceLayout, APRecLimit, false},
+        {"Invoice payments (by invoice ID)", InvoicePaymentListType, InvoicePaymentsByInvoiceId.Contents, branchAccountsPayable, null, APRecLimit, false}
 
         // Categories that require individual calls per parent id - uncomment below to display in data connector
         // // Constituent
@@ -2102,6 +2111,128 @@ EventParticipantsByEventId = (eventId as text) as table =>
     in
         appliedSchema;
 
+// 10. Accounts Payable API (Financial Edge NXT)
+
+// 10.1. Public Endpoints (no context, i.e. return all records)
+
+    urlAPVendors = "accountspayable/v1/vendors";
+    urlAPInvoices = "accountspayable/v1/invoices";
+
+    // 10.1.1. Vendor (List) - https://developer.sky.blackbaud.com/api#api=fenxt-accountspayable&operation=ListVendors
+    // primary_address is left untyped and expanded by VendorLayout using whichever fields the
+    // API returns; payment_defaults is not requested (payment_method is already on the summary).
+    VendorListType = type table [
+        vendor_id = nullable Int32.Type,
+        ui_defined_id = nullable text,
+        vendor_name = nullable text,
+        vendor_status = nullable text,
+        customer_number = nullable text,
+        balance_due = nullable number,
+        payment_method = nullable text,
+        issue_1099s = nullable logical,
+        primary_address = nullable any,
+        date_added = nullable datetime,
+        added_by = nullable text,
+        date_modified = nullable datetime,
+        modified_by = nullable text
+    ];
+
+    // 10.1.2. Invoice (List) - https://developer.sky.blackbaud.com/api#api=fenxt-accountspayable&operation=ListInvoices
+    InvoiceListType = type table [
+        invoice_id = nullable Int32.Type,
+        invoice_number = nullable text,
+        invoice_date = nullable text,   //Converted to date in InvoiceLayout
+        vendor_id = nullable Int32.Type,
+        vendor_name = nullable text,
+        vendor_status = nullable text,
+        description = nullable text,
+        amount = nullable number,
+        amount_due = nullable number,
+        balance = nullable number,
+        status = nullable text,
+        post_status = nullable text,
+        payment_method = nullable text,
+        age = nullable text,
+        is_past_due = nullable logical,
+        purchase_order_number = nullable text,
+        date_added = nullable datetime,
+        added_by = nullable text,
+        date_modified = nullable datetime,
+        modified_by = nullable text
+    ];
+
+// 10.2. Endpoints requiring a parent id
+
+    // 10.2.1. Invoice payments - https://developer.sky.blackbaud.com/api#api=fenxt-accountspayable&operation=GetInvoice
+    //
+    // The AP API has no payment list endpoint: payments only exist inside a single invoice's
+    // invoice_payment_detail.payments, so they can only be read one invoice at a time. This follows
+    // the same building-block pattern as "Event participants (by event ID)": invoke it per row of the
+    // Invoice table with Power Query's Invoke Custom Function, then expand. Filter the Invoice table
+    // first (e.g. by invoice_date or status) - each invoice is a separate API call.
+    InvoicePaymentListType = type table [
+        invoice_id = nullable Int32.Type,
+        vendor_id = nullable Int32.Type,
+        invoice_number = nullable text,
+        payment_method = nullable text,
+        paid_from = nullable text,
+        hold_payment = nullable logical,
+        br_transaction_id = nullable Int32.Type,
+        transaction_number = nullable text,
+        payment_date = nullable date,
+        payment_status = nullable text,
+        amount = nullable number,
+        checks_7_id = nullable Int32.Type
+    ];
+
+    shared InvoicePaymentsByInvoiceId.Contents = Value.ReplaceType(InvoicePaymentsByInvoiceId, InvoicePaymentsByInvoiceIdDocs);
+
+    InvoicePaymentsByInvoiceIdDocs = type function (
+        invoiceId as (type number meta [
+            Documentation.FieldCaption = "Invoice Id",
+            Documentation.FieldDescription = "The id of the invoice whose payments should be returned. Use the invoice_id column value from the Invoice table.",
+            Documentation.SampleValues = {1234}
+        ]))
+        as table meta [
+            Documentation.Name = "Invoice payments (by invoice ID)",
+            Documentation.LongDescription = "Returns the payments applied to a single Accounts Payable invoice, identified by its invoice ID. Intended to be invoked once per invoice via Power Query's Invoke Custom Function against the Invoice table's invoice_id column, then expanded.",
+            Documentation.Examples = {
+            [
+                Description = "Use the invoice_id column value, from the Invoice table, of the invoice you want payments for",
+                Code = "= #""Invoice payments (by invoice ID)"".Contents(1234)",
+                Result = "Returns the payments recorded against invoice 1234 (an empty table if it is unpaid)"
+            ]}
+        ];
+
+    InvoicePaymentsByInvoiceId = (invoiceId as any) as table =>
+        let
+            // invoice_id is a whole number in the Invoice table; text ids are accepted too
+            id = if invoiceId is number then Number.ToText(invoiceId, "D") else Text.Trim(Text.From(invoiceId)),
+            invoice = LoadRecordForSingleRec(id, urlAPInvoices & "/#{0}"),
+            paymentDetail = Record.FieldOrDefault(invoice, "invoice_payment_detail", null),
+            detail = if paymentDetail is record then paymentDetail else [],
+            payments = Record.FieldOrDefault(detail, "payments", null),
+            paymentList = if payments is list then payments else {},
+            rows = List.Transform(paymentList, each [
+                invoice_id = Record.FieldOrDefault(invoice, "invoice_id", null),
+                vendor_id = Record.FieldOrDefault(invoice, "vendor_id", null),
+                invoice_number = Record.FieldOrDefault(invoice, "invoice_number", null),
+                payment_method = Record.FieldOrDefault(detail, "payment_method", null),
+                paid_from = Record.FieldOrDefault(detail, "paid_from", null),
+                hold_payment = Record.FieldOrDefault(detail, "hold_payment", null),
+                br_transaction_id = Record.FieldOrDefault(_, "br_transaction_id", null),
+                transaction_number = let v = Record.FieldOrDefault(_, "transaction_number", null) in if v = null then null else Text.From(v),
+                // date-time text such as "2024-01-15T00:00:00" - only the date part is meaningful
+                payment_date = let v = Record.FieldOrDefault(_, "payment_date", null) in if v = null then null else Date.FromText(Text.Start(Text.From(v), 10), [Format = "yyyy-MM-dd"]),
+                payment_status = Record.FieldOrDefault(_, "payment_status", null),
+                amount = Record.FieldOrDefault(_, "amount", null),
+                checks_7_id = Record.FieldOrDefault(_, "checks_7_id", null)
+            ]),
+            asTable = Table.FromRecords(rows, InvoicePaymentListType, MissingField.UseNull),
+            appliedSchema = Table.ChangeType(asTable, InvoicePaymentListType)
+        in
+            appliedSchema;
+
 // ------ End Type Definitions -----
 
 
@@ -3269,6 +3400,35 @@ TransactionDistributionCodesLayout = (sourceTable as table) as table =>
 TransactionCodeListLayout = (sourceTable as table) as table =>
     let
         addKey = AddPrimaryKeyToTable(sourceTable, "transaction_code_id")
+    in
+        addKey;
+
+// Accounts Payable
+
+VendorLayout = (sourceTable as table) as table =>
+    let
+        // primary_address's shape isn't pinned down in the schema, so expand whatever fields the
+        // returned address records carry, prefixed "primary_address." like other expanded records
+        addressFields = List.Distinct(List.Combine(List.Transform(
+            List.Select(Table.Column(sourceTable, "primary_address"), each _ is record),
+            Record.FieldNames))),
+        expandAddress =
+            if List.IsEmpty(addressFields) then
+                Table.RemoveColumns(sourceTable, {"primary_address"})
+            else
+                Table.ExpandRecordColumn(
+                    Table.TransformColumns(sourceTable, {{"primary_address", each if _ is record then _ else null}}),
+                    "primary_address", addressFields, List.Transform(addressFields, each "primary_address." & _)),
+        removeStatsCols = RemoveUserStatsColumns(expandAddress),
+        addKey = AddPrimaryKeyToTable(removeStatsCols, "vendor_id")
+    in
+        addKey;
+
+InvoiceLayout = (sourceTable as table) as table =>
+    let
+        transformInvoiceDate = ConvertToDateCol(sourceTable, "invoice_date"),
+        removeStatsCols = RemoveUserStatsColumns(transformInvoiceDate),
+        addKey = AddPrimaryKeyToTable(removeStatsCols, "invoice_id")
     in
         addKey;
 
