@@ -119,14 +119,67 @@ Q += [
     ("RE Query", "QRY - Browse - All queries 202", "RaisersEdgeNXTQuery", f'Folder{{[Key="allQueries"]}}[Data]{{[Key={RE_QUERY_ID}]}}[Data]()'),
 ]
 
+# --- Financial Edge NXT: General Ledger ---
+# Every table in the General Ledger folder, then each of its functions. The functions need a budget
+# scenario ID, account numbers or project IDs. Rather than pinning sandbox IDs that can change, each
+# query picks them from the connector itself: budget scenarios from Budget list, accounts and projects
+# from that scenario's budget lines (budgeted accounts are the ones likely to have activity), falling
+# back to the Account / Project tables. The picks are read inside each query, not by referencing the
+# other harness tables, so the queries stay clear of the Power Query formula firewall.
+GL = "General Ledger"
 for name, key in [("GL - Account", "Account"), ("GL - Project", "Project"),
                   ("GL - Transaction code list", "Transaction code list"), ("GL - Budget scenario list", "Budget scenario list"),
+                  ("GL - Budget list", "Budget list"),
                   ("GL - Account custom fields", "Account custom fields"),
                   ("GL - Account default transaction codes", "Account default transaction codes"),
                   ("GL - Project contacts", "Project contacts"), ("GL - Project contact methods", "Project contact methods"),
                   ("GL - Project custom fields", "Project custom fields"), ("GL - Project notes", "Project notes"),
                   ("GL - Journal entry batch", "Journal entry batch")]:
-    Q.append(("General Ledger", name, "General Ledger", leaf(key)))
+    Q.append((GL, name, GL, leaf(key)))
+
+
+def first2(expr):
+    """M for the first two distinct, non-blank values of a list expression."""
+    return f'List.FirstN(List.Distinct(List.Select({expr}, each _ <> null and _ <> "")), 2)'
+
+
+SCENARIOS = [f'Scenarios = {first2(leaf("Budget list") + "[budget_scenario_id]")},']
+LINES = SCENARIOS + [f'Lines = {leaf("Budget detail lines list")}(Scenarios{{0}}),']
+PICK = LINES + [
+    f'LineAccounts = {first2("Lines[account_number]")},',
+    f'Accounts = if List.Count(LineAccounts) >= 2 then LineAccounts else {first2(leaf("Account") + "[account_number]")},',
+    f'LineProjects = {first2("Lines[ui_project_id]")},',
+    f'Projects = if List.Count(LineProjects) >= 2 then LineProjects else {first2(leaf("Project") + "[ui_project_id]")},',
+]
+td = leaf("Transaction distribution")
+for name, call in [
+    ("GL - Transaction distribution - By account", "(null, Accounts{0})"),
+    ("GL - Transaction distribution - By project", "(Projects{0})"),
+    ("GL - Transaction distribution - By project and account", "(Projects{0}, Accounts{0})"),
+    ("GL - Transaction distribution - Multiple accounts", '(null, Text.Combine(Accounts, ","))'),
+    ("GL - Transaction distribution - Multiple projects", '(Text.Combine(Projects, ", "))'),
+    ("GL - Transaction distribution - Post date range", "(null, Accounts{0}, #date(2000, 1, 1), #date(2049, 12, 31))"),
+]:
+    Q.append((GL, name, GL, td + call, PICK))
+# with neither a project nor an account the function must refuse: one row when it does, none when it doesn't
+Q.append((GL, "GL - Transaction distribution - No filter (expects error)", GL,
+          'if Attempt[HasError] and Text.Contains(Attempt[Error][Reason], "Project Id or Account Number is required") '
+          'then #table(type table [Error = text], {{Attempt[Error][Reason]}}) else #table(type table [Error = text], {})',
+          [f"Attempt = try Table.Buffer({td}()),"]))
+Q.append((GL, "GL - Transaction distribution transaction code values", GL,
+          leaf("Transaction distribution transaction code values") + "(Distributions)",
+          PICK + [f"Distributions = {td}(null, Accounts{{0}}),"]))
+
+for name, key, arg in [
+    ("GL - Budget", "Budget", "Scenarios{0}"),
+    ("GL - Budget detail", "Budget detail", "Scenarios{0}"),
+    ("GL - Budget detail (multi select)", "Budget detail (multi select)", 'Text.Combine(List.Transform(Scenarios, Text.From), ",")'),
+    ("GL - Budget detail lines list", "Budget detail lines list", "Scenarios{0}"),
+]:
+    Q.append((GL, name, GL, f"{leaf(key)}({arg})", SCENARIOS))
+Q.append((GL, "GL - Budget detail lines list periods", GL, leaf("Budget detail lines list periods") + "(Lines)", LINES))
+
+# --- Financial Edge NXT: Accounts Payable ---
 for name, key in [("AP - Vendor", "Vendor"), ("AP - Invoice", "Invoice")]:
     Q.append(("Accounts Payable", name, "Accounts Payable", leaf(key)))
 Q.append(("FE Query", "FEQ - By ID - General Ledger", "FinancialEdgeNXTQuery", f'{leaf("queryById")}({FE_QUERY_ID}, "General Ledger")'))
@@ -183,11 +236,12 @@ for i, g in enumerate(GROUPS):
     model += [f"queryGroup {q(g)}", "", f"\tannotation PBI_QueryGroupOrder = {i}", ""]
 write(os.path.join(SM, "definition", "model.tmdl"), "\n".join(model) + "\n")
 
-for group, name, folder, expr in Q:
+for group, name, folder, expr, *pre in Q:
     m = ["let",
          "    Source = Blackbaud.Contents(),",
-         f'    Folder = Source{{[Key="{folder}"]}}[Data],',
-         f"    Data = {expr}",
+         f'    Folder = Source{{[Key="{folder}"]}}[Data],']
+    m += ["    " + step for step in (pre[0] if pre else [])]
+    m += [f"    Data = {expr}",
          "in",
          "    Data"]
     lines = [f"table {q(name)}", f"\tlineageTag: {tag()}", "",

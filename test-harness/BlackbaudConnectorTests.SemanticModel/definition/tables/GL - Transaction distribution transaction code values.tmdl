@@ -1,0 +1,23 @@
+table 'GL - Transaction distribution transaction code values'
+	lineageTag: f8016ac2-86a6-41fe-8704-ae8020fd1b84
+
+	partition 'GL - Transaction distribution transaction code values' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Scenarios = List.FirstN(List.Distinct(List.Select(Folder{[Key="Budget list"]}[Data][budget_scenario_id], each _ <> null and _ <> "")), 2),
+				    Lines = Folder{[Key="Budget detail lines list"]}[Data](Scenarios{0}),
+				    LineAccounts = List.FirstN(List.Distinct(List.Select(Lines[account_number], each _ <> null and _ <> "")), 2),
+				    Accounts = if List.Count(LineAccounts) >= 2 then LineAccounts else List.FirstN(List.Distinct(List.Select(Folder{[Key="Account"]}[Data][account_number], each _ <> null and _ <> "")), 2),
+				    LineProjects = List.FirstN(List.Distinct(List.Select(Lines[ui_project_id], each _ <> null and _ <> "")), 2),
+				    Projects = if List.Count(LineProjects) >= 2 then LineProjects else List.FirstN(List.Distinct(List.Select(Folder{[Key="Project"]}[Data][ui_project_id], each _ <> null and _ <> "")), 2),
+				    Distributions = Folder{[Key="Transaction distribution"]}[Data](null, Accounts{0}),
+				    Data = Folder{[Key="Transaction distribution transaction code values"]}[Data](Distributions)
+				in
+				    Data
+
+	annotation PBI_ResultType = Table
+

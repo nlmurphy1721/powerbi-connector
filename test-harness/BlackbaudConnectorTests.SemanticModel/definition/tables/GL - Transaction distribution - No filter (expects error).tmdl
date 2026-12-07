@@ -1,0 +1,17 @@
+table 'GL - Transaction distribution - No filter (expects error)'
+	lineageTag: 109ed721-5151-4a52-a6be-fc9764b70703
+
+	partition 'GL - Transaction distribution - No filter (expects error)' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Attempt = try Table.Buffer(Folder{[Key="Transaction distribution"]}[Data]()),
+				    Data = if Attempt[HasError] and Text.Contains(Attempt[Error][Reason], "Project Id or Account Number is required") then #table(type table [Error = text], {{Attempt[Error][Reason]}}) else #table(type table [Error = text], {})
+				in
+				    Data
+
+	annotation PBI_ResultType = Table
+
