@@ -1,0 +1,15 @@
+table 'GL - Journal entry batch'
+	lineageTag: 656d54d2-78d7-48e1-abe5-a3385bfaaf06
+
+	partition 'GL - Journal entry batch' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Data = Folder{[Key="Journal entry batch"]}[Data]
+				in
+				    Data
+
+	annotation PBI_ResultType = Table
