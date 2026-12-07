@@ -88,6 +88,20 @@ table 'Smoke Test'
 				    ROW("Query", "GL - Project", "Rows", COUNTROWS('GL - Project')),
 				    ROW("Query", "GL - Transaction code list", "Rows", COUNTROWS('GL - Transaction code list')),
 				    ROW("Query", "GL - Budget scenario list", "Rows", COUNTROWS('GL - Budget scenario list')),
+				    ROW("Query", "GL - Budget list", "Rows", COUNTROWS('GL - Budget list')),
+				    ROW("Query", "GL - Transaction distribution - By account", "Rows", COUNTROWS('GL - Transaction distribution - By account')),
+				    ROW("Query", "GL - Transaction distribution - By project", "Rows", COUNTROWS('GL - Transaction distribution - By project')),
+				    ROW("Query", "GL - Transaction distribution - By project and account", "Rows", COUNTROWS('GL - Transaction distribution - By project and account')),
+				    ROW("Query", "GL - Transaction distribution - Multiple accounts", "Rows", COUNTROWS('GL - Transaction distribution - Multiple accounts')),
+				    ROW("Query", "GL - Transaction distribution - Multiple projects", "Rows", COUNTROWS('GL - Transaction distribution - Multiple projects')),
+				    ROW("Query", "GL - Transaction distribution - Post date range", "Rows", COUNTROWS('GL - Transaction distribution - Post date range')),
+				    ROW("Query", "GL - Transaction distribution - No filter (expects error)", "Rows", COUNTROWS('GL - Transaction distribution - No filter (expects error)')),
+				    ROW("Query", "GL - Transaction distribution transaction code values", "Rows", COUNTROWS('GL - Transaction distribution transaction code values')),
+				    ROW("Query", "GL - Budget", "Rows", COUNTROWS('GL - Budget')),
+				    ROW("Query", "GL - Budget detail", "Rows", COUNTROWS('GL - Budget detail')),
+				    ROW("Query", "GL - Budget detail (multi select)", "Rows", COUNTROWS('GL - Budget detail (multi select)')),
+				    ROW("Query", "GL - Budget detail lines list", "Rows", COUNTROWS('GL - Budget detail lines list')),
+				    ROW("Query", "GL - Budget detail lines list periods", "Rows", COUNTROWS('GL - Budget detail lines list periods')),
 				    ROW("Query", "FEQ - By ID - General Ledger", "Rows", COUNTROWS('FEQ - By ID - General Ledger'))
 				  )
 				RETURN

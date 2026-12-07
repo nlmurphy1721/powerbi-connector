@@ -1,0 +1,17 @@
+table 'GL - Budget'
+	lineageTag: c44a06d1-2002-4e25-bb0b-2707f18a56dd
+
+	partition 'GL - Budget' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Scenarios = List.FirstN(List.Distinct(List.Select(Folder{[Key="Budget list"]}[Data][budget_scenario_id], each _ <> null and _ <> "")), 2),
+				    Data = Folder{[Key="Budget"]}[Data](Scenarios{0})
+				in
+				    Data
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,16 @@
+table 'GL - Budget list'
+	lineageTag: 711b30dc-acad-43cb-96fd-e11ed2c6744e
+
+	partition 'GL - Budget list' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Data = Folder{[Key="Budget list"]}[Data]
+				in
+				    Data
+
+	annotation PBI_ResultType = Table
+
