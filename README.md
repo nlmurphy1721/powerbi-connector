@@ -90,6 +90,24 @@ The **Accounts Payable** folder (next to **General Ledger**) has:
 - **Invoice** — every invoice, with vendor, invoice date, amount, balance, amount due, approval and post status.
 - **Invoice payments (by invoice ID)** — the payments applied to one invoice. The Accounts Payable API has no payment list, so payments can only be read invoice by invoice: load **Invoice**, filter it down to the invoices you need (for example by `invoice_date`), then use Power Query's **Invoke Custom Function** with this function on the `invoice_id` column and expand the result. Each invoice is a separate API call, so filter first.
 
+### Financial Edge NXT General Ledger additions
+
+| Entry | Kind | What it returns |
+| --- | --- | --- |
+| Fiscal year | Table | One row per fiscal year, with start and end dates and status |
+| Fiscal period | Table | One row per fiscal period (fiscal year, sequence, dates, closed) - use it to build a fiscal calendar |
+| Ledger summary (all fiscal years) | Table | Beginning balance, debits and credits per account, project and fiscal period, for every fiscal year. One request per fiscal year. Summaries only exist for closed or optimized fiscal years |
+| Ledger summary (by fiscal year) | Function | The same, for the fiscal years you name (for example `"2025"`) |
+| Journal entries (by batch ID) | Function | Journal entries in one or more batches, one row per distribution. One request per batch |
+| Transaction distribution (by date range) | Function | Every distribution posted in a date range, across all accounts and projects, optionally limited to one journal or batch |
+| Transaction code values | Table | Every value of every transaction code. One request per transaction code |
+| Account structure | Table | The account number segments, in order |
+| Account segment values | Table | Every value and description of every account segment. One request per segment |
+| Account codes | Table | Account codes with category and class |
+| Funds | Table | Funds with their fund balance account |
+
+Transaction codes on ledger summaries and journal entries come back as one `transaction_code.<name>` column per transaction code.
+
 ### A note on working with function-based entries
 
 Power Query re-evaluates every step of a query from scratch whenever you add or change a step while building a report — this is standard Power Query behavior for any data source, not something specific to this connector. It's barely noticeable for fixed tables, but for function-based entries — and especially the Query feature below, which starts a job on the Query API and polls until it completes — every edit you make while shaping your report re-runs that whole call again, which can make report-building noticeably slow.
