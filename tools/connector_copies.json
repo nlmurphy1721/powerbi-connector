@@ -1,0 +1,6 @@
+[
+  {"code": "SNF", "label": "SNF", "secrets_folder": "Blackbaud (SNF)"},
+  {"code": "SNEF", "label": "SNEF", "secrets_folder": "Blackbaud (SNEF)"},
+  {"code": "FPP", "label": "FPP", "secrets_folder": "Blackbaud (FPP)"},
+  {"code": "SNFTest", "label": "SNF (Test)", "secrets_folder": "Blackbaud (SNF Test)"}
+]

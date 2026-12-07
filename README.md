@@ -68,6 +68,20 @@ Broadly, the connector's Navigator entries fall into two categories:
 - **Fixed tables** — entries like **Constituent (all)**, **Gift**, and **Event** that load directly with no extra input required. These also preview quickly in Power Query's Navigator and query editor, so they're generally the most performant option whenever the data you need is already covered by one.
 - **Function-based entries** — entries like **Constituent (filtered)** and **Event participants (by event ID)** that require you to supply one or more parameters (for example, a constituent code, or an event ID) before they'll return data. The Query folders described below are also function-based: **Query by ID** and **Ad hoc query** each need at least a query ID or query definition to run.
 
+### Raiser's Edge NXT folders are hidden in this fork
+
+This fork is used for Financial Edge NXT only, so the Raiser's Edge NXT folders (Constituents, Gifts, Fundraising, Opportunities, Lists, Events and the Raiser's Edge NXT Query folder) are hidden from the Navigator by `IncludeRaisersEdgeNXT = false` in `Blackbaud.pq`. The Raiser's Edge code is left in place so updates from Blackbaud's upstream repository keep merging cleanly. Set it to `true` to show those folders again.
+
+### Building one connector per Blackbaud environment
+
+Power BI keeps one sign-in per connector, so each Blackbaud environment (database) needs its own renamed copy of the connector, and every shared function name in each copy must be unique. `tools/build_connectors.py` builds those copies from the `Blackbaud` folder:
+
+```
+python tools/build_connectors.py --secrets-root "<folder holding each copy's secrets folder>" --out "<output folder>"
+```
+
+The copies (code, display label, secrets folder) are listed in `tools/connector_copies.json`. Each copy's `client_id.txt`, `client_secret.txt` and `subscription_key.txt` are read from its own local secrets folder, never from the repo. Add `--only SNFTest` to build one copy, or `--check` to verify the renames without writing anything.
+
 ### Financial Edge NXT Accounts Payable
 
 The **Accounts Payable** folder (next to **General Ledger**) has:

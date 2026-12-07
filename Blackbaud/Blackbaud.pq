@@ -351,6 +351,12 @@ BaseUrl = "https://api.sky.blackbaud.com";
 // todo: this isn't a universal value - it can vary on a per-endpoint basis
 DefaultRecLimit = 5000; 
 
+// Raiser's Edge NXT folders (Constituents, Gifts, Fundraising, Opportunities, Lists, Events and
+// Raiser's Edge NXT Query) are hidden from the Navigator when this is false. The RE code stays in
+// this file so updates from Blackbaud's upstream repository still merge cleanly. Set to true to
+// show them again.
+IncludeRaisersEdgeNXT = false;
+
 // The Accounts Payable API's list endpoints (vendors, invoices) accept a limit of at most 500
 APRecLimit = 500;
 
@@ -370,7 +376,8 @@ GetNavigationTable = () as table =>
         
         // if the environment has fundraising features
         nodes1 =
-            if EnvironmentHasRENXT() then
+            // `and` short-circuits, so the RE access probe is skipped entirely when RE is hidden
+            if IncludeRaisersEdgeNXT and EnvironmentHasRENXT() then
                 Table.InsertRows(emptyTable, 0, GetRENXTNavTableRows())
             else
                 emptyTable,
