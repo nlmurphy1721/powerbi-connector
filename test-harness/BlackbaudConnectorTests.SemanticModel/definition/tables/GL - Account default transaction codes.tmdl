@@ -1,0 +1,15 @@
+table 'GL - Account default transaction codes'
+	lineageTag: c0531c9c-2db0-4140-91f2-7bb88521fa8e
+
+	partition 'GL - Account default transaction codes' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Data = Folder{[Key="Account default transaction codes"]}[Data]
+				in
+				    Data
+
+	annotation PBI_ResultType = Table
