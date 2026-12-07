@@ -1,0 +1,15 @@
+table 'GL - Project contacts'
+	lineageTag: 605276b8-dfa3-4365-84f4-b4b7e44be709
+
+	partition 'GL - Project contacts' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Data = Folder{[Key="Project contacts"]}[Data]
+				in
+				    Data
+
+	annotation PBI_ResultType = Table

@@ -120,7 +120,12 @@ Q += [
 ]
 
 for name, key in [("GL - Account", "Account"), ("GL - Project", "Project"),
-                  ("GL - Transaction code list", "Transaction code list"), ("GL - Budget scenario list", "Budget scenario list")]:
+                  ("GL - Transaction code list", "Transaction code list"), ("GL - Budget scenario list", "Budget scenario list"),
+                  ("GL - Account custom fields", "Account custom fields"),
+                  ("GL - Account default transaction codes", "Account default transaction codes"),
+                  ("GL - Project contacts", "Project contacts"), ("GL - Project contact methods", "Project contact methods"),
+                  ("GL - Project custom fields", "Project custom fields"), ("GL - Project notes", "Project notes"),
+                  ("GL - Journal entry batch", "Journal entry batch")]:
     Q.append(("General Ledger", name, "General Ledger", leaf(key)))
 Q.append(("FE Query", "FEQ - By ID - General Ledger", "FinancialEdgeNXTQuery", f'{leaf("queryById")}({FE_QUERY_ID}, "General Ledger")'))
 

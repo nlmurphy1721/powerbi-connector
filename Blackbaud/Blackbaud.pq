@@ -610,11 +610,16 @@ SchemaTable = #table(
 
         // General Ledger
         {"Account", AccountSearchType, "generalledger/v1/accounts", branchGeneralLedger, AccountLayout, DefaultRecLimit, false},
-        // {"Account custom fields", AccountSearchType, "generalledger/v1/accounts", branchGeneralLedger, AccountCustomFieldsLayout, DefaultRecLimit, false},
-        // {"Account default transaction codes", AccountSearchType, "generalledger/v1/accounts", branchGeneralLedger, AccountDefaultTransactionCodesLayout, DefaultRecLimit, false},
+        {"Account custom fields", AccountSearchType, "generalledger/v1/accounts", branchGeneralLedger, AccountCustomFieldsLayout, DefaultRecLimit, false},
+        {"Account default transaction codes", AccountSearchType, "generalledger/v1/accounts", branchGeneralLedger, AccountDefaultTransactionCodesLayout, DefaultRecLimit, false},
         {"Project", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectLayout, DefaultRecLimit, false},
-        // {"Project contacts", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectContactsLayout, DefaultRecLimit, false},
-        // {"Project custom fields", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectCustomFieldsLayout, DefaultRecLimit, false},
+        {"Project contacts", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectContactsLayout, DefaultRecLimit, false},
+        {"Project contact methods", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectContactMethodsLayout, DefaultRecLimit, false},
+        {"Project custom fields", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectCustomFieldsLayout, DefaultRecLimit, false},
+        // Makes one extra API call per project (GET projects/{id}/notes), so it refreshes much slower than the tables above
+        {"Project notes", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectNotesLayout, DefaultRecLimit, false},
+        // Journal entry batch list caps limit at 500 (default 100), so it can't use DefaultRecLimit
+        {"Journal entry batch", JournalEntryBatchListType, "generalledger/v1/journalentrybatches", branchGeneralLedger, JournalEntryBatchLayout, 500, false},
         {"Budget scenario list", BudgetScenarioListType, "generalledger/v1/budgets/scenarios ", branchGeneralLedger, BudgetScenarioListLayout, 0, false},
         {"Budget list", BudgetListType, "generalledger/v1/budgets ", branchGeneralLedger, BudgetListLayout, 0, false},
         {"Transaction code list", TransactionCodeListType, "generalledger/v1/transactioncodes", branchGeneralLedger, TransactionCodeListLayout, 0, false},
@@ -651,9 +656,6 @@ SchemaTable = #table(
         // {"Opportunity custom fields", OpportunityListType, "opportunity/v1/opportunities?include_inactive=true", branchOpportunities, OpportunityCustomFieldsLayout, DefaultRecLimit, true}
         // {"Public Lists", null, CreateListsNavTable("Opportunity", true, OpportunityByList), branchOpportunities, null, null, null},
         // {"My Private Lists", null, CreateListsNavTable("Opportunity", false, OpportunityyList), branchOpportunities, null, null, null},
-        //
-        // // General Ledger
-        // {"Project notes", ProjectSearchType, "generalledger/v1/projects", branchGeneralLedger, ProjectNotesLayout, DefaultRecLimit, false}
     }
 );
         
@@ -1881,6 +1883,25 @@ BudgetListType = type table [
     scenario_id = nullable text
 ];
 
+// Journal entry batch (List) - https://developer.sky.blackbaud.com/docs/services/56eb17a0a9db9516c46bff6f/operations/ListJournalEntryBatches
+// Batch headers only: the list endpoint doesn't return entries or distributions. Posted batch
+// activity is available per distribution through the Transaction distribution table (batch_id).
+JournalEntryBatchListType = type table [
+    batch_id = nullable Int32.Type,
+    record_id = nullable Int32.Type,    // Some tenants return the batch id as "record_id" instead - see JournalEntryBatchLayout
+    ui_batch_id = nullable text,
+    description = nullable text,
+    batch_status = nullable text,
+    create_interfund_sets = nullable logical,
+    create_bank_account_adjustments = nullable logical,
+    source_system_name = nullable text,
+    source_base_url = nullable text,
+    date_added = nullable datetime,
+    added_by = nullable text,
+    date_modified = nullable datetime,
+    modified_by = nullable text
+];
+
 // 7.2. Public Endpoints (called in the context of the parent id)
 
 // Project notes - https://developer.sky.blackbaud.com/docs/services/56eb17a0a9db9516c46bff6f/operations/GetProjectNotes
@@ -2112,7 +2133,9 @@ EventParticipantsByEventId = (eventId as text) as table =>
 LoadTableForSingleRec = (recId as text, route as text, optional tableType as type) as table =>
     let
         fullUrl = Uri.Combine(BaseUrl, Text.Format(route, {recId})),
-        result = Blackbaud.Feed(fullUrl, tableType),
+        // Per-record sub-lists (aliases, ratings, notes, ...) come back as a single page with no
+        // next_link. limit 0 tells the offset pager to stop after that first page.
+        result = Blackbaud.Feed(fullUrl, false, tableType, 0),
         appliedSchema = Table.ChangeType(result, tableType)
     in
         appliedSchema;
@@ -2901,7 +2924,7 @@ TransactionDistributionLayout = (sourceTable as table) as table =>
 
 ProjectNotesLayout = (sourceTable as table) as table =>
     let
-        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"project_id"})),
+        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"project_id", "ui_project_id"})),
         addNotesCol = Table.AddColumn(removeCols, "pn col tmp", each LoadTableForSingleRec(Number.ToText([project_id]), "generalledger/v1/projects/#{0}/notes", ProjectNotesType), ProjectNotesType),
         expandNotes = Table.ExpandTableColumn(addNotesCol, "pn col tmp",
             {
@@ -2931,6 +2954,18 @@ ProjectNotesLayout = (sourceTable as table) as table =>
         finalFilter = Table.SelectRows(transformCompletedDate, each [note_action_id] <> null)
     in
         finalFilter;
+
+JournalEntryBatchLayout = (sourceTable as table) as table =>
+    let
+        // Documented as batch_id, but reported to come back as record_id - take whichever is populated
+        coalesceId = Table.AddColumn(sourceTable, "batch_id tmp", each if [batch_id] <> null then [batch_id] else [record_id], Int32.Type),
+        removeIds = Table.RemoveColumns(coalesceId, {"batch_id", "record_id"}),
+        renameId = Table.RenameColumns(removeIds, {{"batch_id tmp", "batch_id"}}),
+        reorder = Table.ReorderColumns(renameId, {"batch_id"} & List.RemoveItems(Table.ColumnNames(renameId), {"batch_id"})),
+        removeStatsCols = RemoveUserStatsColumns(reorder),
+        addKey = AddPrimaryKeyToTable(removeStatsCols, "batch_id")
+    in
+        addKey;
 
 ListsLayout = (sourceTable as table) as table =>
     let
@@ -3184,23 +3219,26 @@ OpportunityLinkedGiftsLayout = (sourceTable as table) as table =>
     in
         finalFilter;
 
+// GL sub-tables keep account_number / ui_project_id because the Account and Project tables drop
+// the internal account_id / project_id and key on those instead - without them there'd be no
+// column to relate a sub-table back to its parent in the model.
 AccountCustomFieldsLayout = (sourceTable as table) as table =>
     let
-        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"account_id", "custom_fields"})),
+        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"account_id", "account_number", "custom_fields"})),
         expandCustomFields = GLCustomFieldsLayout(removeCols, "custom_fields")
     in
         expandCustomFields;
 
 AccountDefaultTransactionCodesLayout = (sourceTable as table) as table =>
     let
-        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"account_id", "default_transaction_codes"})),
+        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"account_id", "account_number", "default_transaction_codes"})),
         expandTransactionCodes = TransactionCodesLayout(removeCols, "default_transaction_codes")
     in
         expandTransactionCodes;
 
 ProjectContactsLayout = (sourceTable as table) as table =>
     let
-        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"project_id", "contacts"})),
+        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"project_id", "ui_project_id", "contacts"})),
         expandContacts = Table.ExpandTableColumn(removeCols, "contacts",
             {
                 "contact_id",
@@ -3216,8 +3254,7 @@ ProjectContactsLayout = (sourceTable as table) as table =>
                 "middle_name",
                 "last_name",
                 "suffix",
-                "position",
-                "address_contact_methods"
+                "position"
             },
             {
                 "contact_id",
@@ -3233,16 +3270,35 @@ ProjectContactsLayout = (sourceTable as table) as table =>
                 "middle_name",
                 "last_name",
                 "suffix",
-                "position",
-                "address_contact_methods"
+                "position"
             }),
         finalFilter = Table.SelectRows(expandContacts, each [contact_id] <> null)
     in
         finalFilter;
 
+// Each project contact's phone numbers / emails, split out of Project contacts so that table stays flat
+ProjectContactMethodsLayout = (sourceTable as table) as table =>
+    let
+        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"project_id", "ui_project_id", "contacts"})),
+        expandContacts = Table.ExpandTableColumn(removeCols, "contacts", {"contact_id", "address_contact_methods"}, {"contact_id", "address_contact_methods"}),
+        expandContactMethods = Table.ExpandTableColumn(expandContacts, "address_contact_methods",
+            {
+                "contact_method_id",
+                "contact_type",
+                "contact_info"
+            },
+            {
+                "contact_method_id",
+                "contact_type",
+                "contact_info"
+            }),
+        finalFilter = Table.SelectRows(expandContactMethods, each [contact_method_id] <> null)
+    in
+        finalFilter;
+
 ProjectCustomFieldsLayout = (sourceTable as table) as table =>
     let
-        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"project_id", "custom_fields"})),
+        removeCols = Table.RemoveColumns(sourceTable, List.RemoveItems(Table.ColumnNames(sourceTable), {"project_id", "ui_project_id", "custom_fields"})),
         expandCustomFields = GLCustomFieldsLayout(removeCols, "custom_fields")
     in
         expandCustomFields;

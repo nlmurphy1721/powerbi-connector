@@ -1,0 +1,15 @@
+table 'GL - Project notes'
+	lineageTag: 7b97f703-0b04-42bd-b1b3-eecfb5d991d5
+
+	partition 'GL - Project notes' = m
+		mode: import
+		queryGroup: 'General Ledger'
+		source =
+				let
+				    Source = Blackbaud.Contents(),
+				    Folder = Source{[Key="General Ledger"]}[Data],
+				    Data = Folder{[Key="Project notes"]}[Data]
+				in
+				    Data
+
+	annotation PBI_ResultType = Table
