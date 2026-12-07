@@ -411,7 +411,7 @@ GetRENXTNavTableRows = () as list =>
 
 GetFENXTNavTableRows = () as list =>
     let
-        branches = {branchGeneralLedger, branchAccountsPayable},
+        branches = {branchGeneralLedger, branchAccountsPayable, branchTreasury},
         branchRows = GetNavTableRows(branches),
 
         // add a "Financial Edge NXT Query" folder exposing the same Query feature as RE above, but
@@ -553,6 +553,7 @@ branchGifts = "Gifts";
 branchOpportunities = "Opportunities";
 branchGeneralLedger = "General Ledger";
 branchAccountsPayable = "Accounts Payable";
+branchTreasury = "Treasury";
 branchEvents = "Events";
 
 // define the schema table
@@ -658,7 +659,22 @@ SchemaTable = #table(
         // Accounts Payable - the AP list endpoints cap a page at 500 records (APRecLimit), not DefaultRecLimit
         {"Vendor", VendorListType, urlAPVendors, branchAccountsPayable, VendorLayout, APRecLimit, false},
         {"Invoice", InvoiceListType, urlAPInvoices, branchAccountsPayable, InvoiceLayout, APRecLimit, false},
-        {"Invoice payments (by invoice ID)", InvoicePaymentListType, InvoicePaymentsByInvoiceId.Contents, branchAccountsPayable, null, APRecLimit, false}
+        {"Invoice payments (by invoice ID)", InvoicePaymentListType, InvoicePaymentsByInvoiceId.Contents, branchAccountsPayable, null, APRecLimit, false},
+        {"Purchase order", PurchaseOrderListType, "accountspayable/v1/purchaseorders", branchAccountsPayable, PurchaseOrderLayout, APRecLimit, false},
+        {"Purchase order line items (by purchase order ID)", PurchaseOrderLineItemType, PurchaseOrderLineItemsByPOId.Contents, branchAccountsPayable, null, APRecLimit, false},
+        {"Receipt", ReceiptListType, "accountspayable/v1/receipts", branchAccountsPayable, ReceiptLayout, APRecLimit, false},
+        {"Credit memo", CreditMemoListType, "accountspayable/v1/creditmemos", branchAccountsPayable, CreditMemoLayout, APRecLimit, false},
+        {"Credit memo invoice applications", CreditMemoListType, "accountspayable/v1/creditmemos", branchAccountsPayable, CreditMemoApplicationsLayout, APRecLimit, false},
+
+        // Treasury
+        {"Bank account", BankAccountListType, urlTreasuryBankAccounts, branchTreasury, BankAccountLayout, TreasuryRecLimit, false},
+        {"Bank register (all bank accounts)", BankAccountListType, urlTreasuryBankAccounts, branchTreasury, BankRegisterLayout, TreasuryRecLimit, false},
+        {"Bank register (by date range)", BankRegisterType, BankRegisterByDateRange.Contents, branchTreasury, null, TreasuryRecLimit, false},
+        {"Bank deposits", BankAccountListType, urlTreasuryBankAccounts, branchTreasury, BankDepositsLayout, TreasuryRecLimit, false},
+        {"Bank checks", BankAccountListType, urlTreasuryBankAccounts, branchTreasury, BankChecksLayout, TreasuryRecLimit, false},
+        {"Bank adjustments", BankAccountListType, urlTreasuryBankAccounts, branchTreasury, BankAdjustmentsLayout, TreasuryRecLimit, false},
+        {"Cash receipts (by deposit ID)", CashReceiptType, CashReceiptsByDepositId.Contents, branchTreasury, null, TreasuryRecLimit, false},
+        {"Credit card accounts", CreditCardAccountType, "treasury/v1/creditcardaccounts", branchTreasury, CreditCardAccountLayout, TreasuryRecLimit, false}
 
         // Categories that require individual calls per parent id - uncomment below to display in data connector
         // // Constituent
@@ -2103,7 +2119,8 @@ PeriodType = type table [
     // page only, which is right for short sub-lists but not for ledger summaries or journal entries.
     LoadAllPagesForSingleRec = (recId as text, route as text, tableType as type, limit as number) as table =>
         let
-            url = Uri.Combine(BaseUrl, Text.Format(route, {recId})) & "?limit=" & Number.ToText(limit),
+            path = Uri.Combine(BaseUrl, Text.Format(route, {recId})),
+            url = path & (if Text.Contains(path, "?") then "&" else "?") & "limit=" & Number.ToText(limit),
             data = Blackbaud.Feed(url, false, tableType, limit)
         in
             Table.ChangeType(data, tableType);
@@ -2504,6 +2521,317 @@ EventParticipantsByEventId = (eventId as text) as table =>
             appliedSchema = Table.ChangeType(asTable, InvoicePaymentListType)
         in
             appliedSchema;
+
+// 10.3. Accounts Payable additions
+
+    // 10.3.1. Purchase order (List) - https://developer.sky.blackbaud.com/api#api=fenxt-accountspayable&operation=ListPurchaseOrders
+    PurchaseOrderListType = type table [
+        purchase_order_id = nullable Int32.Type,
+        order_number = nullable Int64.Type,
+        order_date = nullable text,     //Converted to date in PurchaseOrderLayout
+        #"type" = nullable text,
+        order_status = nullable text,
+        vendor_id = nullable Int32.Type,
+        vendor_name = nullable text,
+        terms = nullable text,
+        order_total = nullable number,
+        receipted_total = nullable number,
+        date_added = nullable datetime,
+        added_by = nullable text,
+        date_modified = nullable datetime,
+        modified_by = nullable text
+    ];
+
+    // 10.3.2. Purchase order line items (List) - https://developer.sky.blackbaud.com/api#api=fenxt-accountspayable&operation=ListPurchaseOrderLineItems
+    PurchaseOrderLineItemType = type table [
+        line_item_id = nullable Int32.Type,
+        line_number = nullable Int32.Type,
+        #"type" = nullable text,
+        status = nullable text,
+        product_id = nullable Int32.Type,
+        product_code = nullable text,
+        vendor_part_number = nullable text,
+        description = nullable text,
+        quantity_ordered = nullable number,
+        quantity_received = nullable number,
+        quantity_cancelled = nullable number,
+        quantity_rejected = nullable number,
+        unit_of_measure = nullable text,
+        unit_cost = nullable number,
+        extended_cost = nullable number,
+        post_status = nullable text,
+        post_date = nullable text,      //Converted to date
+        comments = nullable text,
+        deliver_to = nullable text,
+        department = nullable text,
+        date_added = nullable datetime,
+        added_by = nullable text,
+        date_modified = nullable datetime,
+        modified_by = nullable text
+    ];
+
+    // 10.3.3. Credit memo (List) - https://developer.sky.blackbaud.com/api#api=fenxt-accountspayable&operation=ListCreditMemos
+    CreditMemoListType = type table [
+        credit_memo_id = nullable Int32.Type,
+        number = nullable text,
+        vendor_id = nullable Int32.Type,
+        vendor_name = nullable text,
+        date = nullable text,           //Converted to date in the layouts
+        description = nullable text,
+        status = nullable text,
+        amount = nullable number,
+        balance = nullable number,
+        post_status = nullable text,
+        post_date = nullable text,      // "
+        invoice_applications = nullable any,    //Rolled out into "Credit memo invoice applications"
+        date_added = nullable datetime,
+        added_by = nullable text,
+        date_modified = nullable datetime,
+        modified_by = nullable text
+    ];
+
+    // 10.3.4. Receipt (List) - https://developer.sky.blackbaud.com/api#api=fenxt-accountspayable&operation=ListReceipts
+    ReceiptListType = type table [
+        receipt_id = nullable Int32.Type,
+        receipt_number = nullable Int64.Type,
+        receipt_date = nullable text,   //Converted to date in ReceiptLayout
+        description = nullable text,
+        received_by = nullable text,
+        purchase_order_id = nullable Int32.Type,
+        purchase_order_number = nullable text,
+        vendor_id = nullable Int32.Type,
+        vendor_name = nullable text,
+        invoice_id = nullable Int32.Type,
+        invoice_number = nullable text,
+        receipt_total = nullable number,
+        date_added = nullable datetime,
+        added_by = nullable text,
+        date_modified = nullable datetime,
+        modified_by = nullable text
+    ];
+
+    // 10.3.5. Purchase order line items (by purchase order ID)
+    shared PurchaseOrderLineItemsByPOId.Contents = Value.ReplaceType(PurchaseOrderLineItemsByPOId, PurchaseOrderLineItemsByPOIdDocs);
+
+    PurchaseOrderLineItemsByPOIdDocs = type function (
+        purchaseOrderId as (type text meta [
+            Documentation.FieldCaption = "Purchase Order Id",
+            Documentation.FieldDescription = "One or more purchase order IDs, comma-separated, from the purchase_order_id column of the Purchase order table.",
+            Documentation.SampleValues = {"1234", "1234, 1235"}
+        ]))
+        as table meta [
+            Documentation.Name = "Purchase order line items (by purchase order ID)",
+            Documentation.LongDescription = "Returns the line items of the given purchase orders. One request per purchase order, so filter the Purchase order table first.",
+            Documentation.Examples = {
+            [
+                Description = "One purchase order",
+                Code = "= #""Purchase order line items (by purchase order ID)"".Contents(""1234"")",
+                Result = "Returns the line items of purchase order 1234"
+            ]}
+        ];
+
+    PurchaseOrderLineItemsByPOId = (purchaseOrderId as any) as table =>
+        let
+            ids = if purchaseOrderId is number then {Number.ToText(purchaseOrderId, "D")} else CleanUserInputList(Text.From(purchaseOrderId)),
+            pages = List.Transform(ids, (id) =>
+                Table.AddColumn(LoadAllPagesForSingleRec(id, "accountspayable/v1/purchaseorders/#{0}/lineitems", PurchaseOrderLineItemType, APRecLimit), "purchase_order_id", each Number.FromText(id), Int64.Type)),
+            combined = if List.IsEmpty(ids) then error Error.Record("Purchase Order Id is required") else Table.Combine(pages),
+            reorder = Table.ReorderColumns(combined, {"purchase_order_id"} & List.RemoveItems(Table.ColumnNames(combined), {"purchase_order_id"})),
+            transformDate = ConvertToDateCol(reorder, "post_date")
+        in
+            RemoveUserStatsColumns(transformDate);
+
+// 11. Treasury API (Financial Edge NXT)
+
+    urlTreasuryBankAccounts = "treasury/v1/bankaccounts";
+    TreasuryRecLimit = 500;     // Treasury list endpoints accept a limit of at most 500
+
+    // 11.1. Bank account (List) - https://developer.sky.blackbaud.com/api#api=fenxt-treasury&operation=ListBankAccounts
+    BankAccountListType = type table [
+        bank_account_id = nullable Int32.Type,
+        ui_account_id = nullable text,
+        account_name = nullable text,
+        bank_name = nullable text,
+        account_number = nullable text,
+        #"type" = nullable text,
+        status = nullable text,
+        current_balance = nullable number,
+        reconciled_balance = nullable number,
+        reconciled_date = nullable text     //Converted to date in the layouts
+    ];
+
+    // 11.2. Bank account register (List) - https://developer.sky.blackbaud.com/api#api=fenxt-treasury&operation=ListBankAccountRegisters
+    BankRegisterType = type table [
+        transaction_id = nullable Int32.Type,
+        date = nullable text,
+        transaction_type = nullable text,
+        subledger = nullable text,
+        number = nullable Int32.Type,
+        payee = nullable text,
+        transaction_status = nullable text,
+        payment = nullable number,
+        deposit = nullable number,
+        post_status = nullable text,
+        post_date = nullable text,
+        void_date = nullable text,
+        reconciled_date = nullable text,
+        cleared_date = nullable text
+    ];
+
+    // 11.3. Deposits (List) - https://developer.sky.blackbaud.com/api#api=fenxt-treasury&operation=ListDeposits
+    BankDepositType = type table [
+        id = nullable Int32.Type,
+        transaction_id = nullable Int32.Type,
+        date = nullable text,
+        amount = nullable number,
+        number = nullable Int32.Type,
+        status = nullable text,
+        subledger = nullable text,
+        post_status = nullable text,
+        post_date = nullable text,
+        void_date = nullable text,
+        reconciled_date = nullable text,
+        cleared_date = nullable text
+    ];
+
+    // 11.4. Checks (List) - https://developer.sky.blackbaud.com/api#api=fenxt-treasury&operation=ListChecks
+    BankCheckType = type table [
+        check_id = nullable Int32.Type,
+        transaction_id = nullable Int32.Type,
+        date = nullable text,
+        amount = nullable number,
+        number = nullable Int32.Type,
+        check_type = nullable text,
+        payee = nullable text,
+        transaction_status = nullable text,
+        subledger = nullable text,
+        post_status = nullable text,
+        post_date = nullable text,
+        void_date = nullable text,
+        reconciled_date = nullable text,
+        cleared_date = nullable text
+    ];
+
+    // 11.5. Adjustments (List) - https://developer.sky.blackbaud.com/api#api=fenxt-treasury&operation=ListAdjustments
+    BankAdjustmentType = type table [
+        adjustment_id = nullable Int32.Type,
+        transaction_id = nullable Int32.Type,
+        date = nullable text,
+        transaction_type = nullable text,
+        category = nullable text,
+        reference = nullable text,
+        number = nullable Int32.Type,
+        payment_amount = nullable number,
+        deposit_amount = nullable number,
+        status = nullable text,
+        subledger = nullable text,
+        post_status = nullable text,
+        post_date = nullable text,
+        reconciled_date = nullable text,
+        cleared_date = nullable text
+    ];
+
+    // 11.6. Cash receipts (List) - https://developer.sky.blackbaud.com/api#api=fenxt-treasury&operation=ListCashReceipts
+    CashReceiptType = type table [
+        cash_receipt_id = nullable Int32.Type,
+        date = nullable text,
+        number = nullable text,
+        payer = nullable text,
+        description = nullable text,
+        payment_method = nullable text,
+        amount = nullable number
+    ];
+
+    // 11.7. Credit card accounts (List) - https://developer.sky.blackbaud.com/api#api=fenxt-treasury&operation=ListCreditCardAccounts
+    CreditCardAccountType = type table [
+        credit_card_account_id = nullable Int32.Type,
+        account_name = nullable text,
+        bank_name = nullable text,
+        #"type" = nullable text,
+        status = nullable text,
+        register_balance = nullable number,
+        active_card_count = nullable Int32.Type
+    ];
+
+    // Runs one per-bank-account list for every bank account and stacks the results, with the bank
+    // account's id and name in front. One request (or more, past 500 rows) per bank account.
+    LoadForEveryBankAccount = (bankAccounts as table, route as text, tableType as type, optional query as text) as table =>
+        let
+            keepCols = Table.SelectColumns(bankAccounts, {"bank_account_id", "account_name"}),
+            withRows = Table.AddColumn(keepCols, "rows tmp", each
+                LoadAllPagesForSingleRec(Number.ToText([bank_account_id], "D"), route & (if query = null then "" else "?" & query), tableType, TreasuryRecLimit), tableType),
+            fields = Record.FieldNames(Type.RecordFields(Type.TableRow(tableType))),
+            expanded = Table.ExpandTableColumn(withRows, "rows tmp", fields),
+            renameName = Table.RenameColumns(expanded, {{"account_name", "bank_account_name"}})
+        in
+            renameName;
+
+    // Converts every listed text column that holds date-time text into a date
+    ConvertToDateCols = (sourceTable as table, cols as list) as table =>
+        List.Accumulate(List.Intersect({cols, Table.ColumnNames(sourceTable)}), sourceTable, (t, c) => ConvertToDateCol(t, c));
+
+    TreasuryDateCols = {"date", "post_date", "void_date", "reconciled_date", "cleared_date"};
+
+    // 11.8. Bank register (by date range)
+    shared BankRegisterByDateRange.Contents = Value.ReplaceType(BankRegisterByDateRange, BankRegisterByDateRangeDocs);
+
+    BankRegisterByDateRangeDocs = type function (
+        fromDate as (type date meta [
+            Documentation.FieldCaption = "From Post Date",
+            Documentation.FieldDescription = "The earliest post date to include."
+        ]),
+        toDate as (type date meta [
+            Documentation.FieldCaption = "To Post Date",
+            Documentation.FieldDescription = "The latest post date to include."
+        ]))
+        as table meta [
+            Documentation.Name = "Bank register (by date range)",
+            Documentation.LongDescription = "Returns the register transactions of every bank account posted in a date range. One request per bank account.",
+            Documentation.Examples = {
+            [
+                Description = "One month",
+                Code = "= #""Bank register (by date range)"".Contents(#date(2025, 7, 1), #date(2025, 7, 31))",
+                Result = "Returns all bank register transactions posted in July 2025"
+            ]}
+        ];
+
+    BankRegisterByDateRange = (fromDate as date, toDate as date) as table =>
+        let
+            bankAccounts = GetEntity(Uri.Combine(BaseUrl, urlTreasuryBankAccounts), "Bank account"),
+            query = "from_post_date=" & Date.ToText(fromDate, "yyyy-MM-dd") & "&to_post_date=" & Date.ToText(toDate, "yyyy-MM-dd"),
+            rows = LoadForEveryBankAccount(bankAccounts, "treasury/v1/bankaccounts/#{0}/register", BankRegisterType, query)
+        in
+            ConvertToDateCols(rows, TreasuryDateCols);
+
+    // 11.9. Cash receipts (by deposit ID)
+    shared CashReceiptsByDepositId.Contents = Value.ReplaceType(CashReceiptsByDepositId, CashReceiptsByDepositIdDocs);
+
+    CashReceiptsByDepositIdDocs = type function (
+        depositId as (type text meta [
+            Documentation.FieldCaption = "Deposit Id",
+            Documentation.FieldDescription = "One or more deposit IDs, comma-separated, from the id column of the Bank deposits table.",
+            Documentation.SampleValues = {"1234", "1234, 1235"}
+        ]))
+        as table meta [
+            Documentation.Name = "Cash receipts (by deposit ID)",
+            Documentation.LongDescription = "Returns the cash receipts in the given deposits. One request per deposit, so filter the Bank deposits table first.",
+            Documentation.Examples = {
+            [
+                Description = "One deposit",
+                Code = "= #""Cash receipts (by deposit ID)"".Contents(""1234"")",
+                Result = "Returns the cash receipts in deposit 1234"
+            ]}
+        ];
+
+    CashReceiptsByDepositId = (depositId as any) as table =>
+        let
+            ids = if depositId is number then {Number.ToText(depositId, "D")} else CleanUserInputList(Text.From(depositId)),
+            pages = List.Transform(ids, (id) =>
+                Table.AddColumn(LoadAllPagesForSingleRec(id, "treasury/v1/deposits/#{0}/cashreceipts", CashReceiptType, TreasuryRecLimit), "deposit_id", each Number.FromText(id), Int64.Type)),
+            combined = if List.IsEmpty(ids) then error Error.Record("Deposit Id is required") else Table.Combine(pages),
+            reorder = Table.ReorderColumns(combined, {"deposit_id"} & List.RemoveItems(Table.ColumnNames(combined), {"deposit_id"}))
+        in
+            ConvertToDateCols(reorder, {"date"});
 
 // ------ End Type Definitions -----
 
@@ -3474,6 +3802,73 @@ FundGLLayout = (sourceTable as table) as table =>
         addKey = AddPrimaryKeyToTable(transformLockedDate, "fund_id")
     in
         addKey;
+
+PurchaseOrderLayout = (sourceTable as table) as table =>
+    let
+        transformDate = ConvertToDateCol(sourceTable, "order_date"),
+        removeStatsCols = RemoveUserStatsColumns(transformDate),
+        addKey = AddPrimaryKeyToTable(removeStatsCols, "purchase_order_id")
+    in
+        addKey;
+
+CreditMemoLayout = (sourceTable as table) as table =>
+    let
+        removeCols = Table.RemoveColumns(sourceTable, {"invoice_applications"}),
+        transformDate = ConvertToDateCols(removeCols, {"date", "post_date"}),
+        removeStatsCols = RemoveUserStatsColumns(transformDate),
+        addKey = AddPrimaryKeyToTable(removeStatsCols, "credit_memo_id")
+    in
+        addKey;
+
+CreditMemoApplicationsLayout = (sourceTable as table) as table =>
+    let
+        keepCols = Table.SelectColumns(sourceTable, {"credit_memo_id", "vendor_id", "invoice_applications"}),
+        asLists = Table.TransformColumns(keepCols, {{"invoice_applications", each if _ is list then _ else {}}}),
+        onePerApplication = Table.ExpandListColumn(asLists, "invoice_applications"),
+        expandApplication = Table.ExpandRecordColumn(
+            Table.TransformColumns(onePerApplication, {{"invoice_applications", each if _ is record then _ else null}}),
+            "invoice_applications", {"invoice_id", "invoice_number", "invoice_date", "credit_memo_amount_applied"}),
+        finalFilter = Table.SelectRows(expandApplication, each [invoice_id] <> null or [invoice_number] <> null),
+        setTypes = Table.TransformColumnTypes(finalFilter, {{"invoice_id", Int64.Type}, {"invoice_number", type text}, {"credit_memo_amount_applied", type number}}),
+        transformDate = ConvertToDateCol(setTypes, "invoice_date")
+    in
+        transformDate;
+
+ReceiptLayout = (sourceTable as table) as table =>
+    let
+        transformDate = ConvertToDateCol(sourceTable, "receipt_date"),
+        removeStatsCols = RemoveUserStatsColumns(transformDate),
+        addKey = AddPrimaryKeyToTable(removeStatsCols, "receipt_id")
+    in
+        addKey;
+
+// Treasury
+
+BankAccountLayout = (sourceTable as table) as table =>
+    let
+        transformDate = ConvertToDateCol(sourceTable, "reconciled_date"),
+        addKey = AddPrimaryKeyToTable(transformDate, "bank_account_id")
+    in
+        addKey;
+
+BankRegisterLayout = (sourceTable as table) as table =>
+    ConvertToDateCols(LoadForEveryBankAccount(sourceTable, "treasury/v1/bankaccounts/#{0}/register", BankRegisterType), TreasuryDateCols);
+
+BankDepositsLayout = (sourceTable as table) as table =>
+    let
+        rows = LoadForEveryBankAccount(sourceTable, "treasury/v1/bankaccounts/#{0}/deposits", BankDepositType),
+        renameId = Table.RenameColumns(rows, {{"id", "deposit_id"}})
+    in
+        ConvertToDateCols(renameId, TreasuryDateCols);
+
+BankChecksLayout = (sourceTable as table) as table =>
+    ConvertToDateCols(LoadForEveryBankAccount(sourceTable, "treasury/v1/bankaccounts/#{0}/checks", BankCheckType), TreasuryDateCols);
+
+BankAdjustmentsLayout = (sourceTable as table) as table =>
+    ConvertToDateCols(LoadForEveryBankAccount(sourceTable, "treasury/v1/bankaccounts/#{0}/adjustments", BankAdjustmentType), TreasuryDateCols);
+
+CreditCardAccountLayout = (sourceTable as table) as table =>
+    AddPrimaryKeyToTable(sourceTable, "credit_card_account_id");
 
 ListsLayout = (sourceTable as table) as table =>
     let

@@ -108,6 +108,27 @@ The **Accounts Payable** folder (next to **General Ledger**) has:
 
 Transaction codes on ledger summaries and journal entries come back as one `transaction_code.<name>` column per transaction code.
 
+### Financial Edge NXT Treasury
+
+| Entry | Kind | What it returns |
+| --- | --- | --- |
+| Bank account | Table | Bank accounts with current and reconciled balances |
+| Bank register (all bank accounts) | Table | Every register transaction of every bank account. One request per bank account (more past 500 rows) |
+| Bank register (by date range) | Function | The same, limited to a post date range |
+| Bank deposits, Bank checks, Bank adjustments | Tables | Deposits, checks and adjustments of every bank account. One request per bank account |
+| Cash receipts (by deposit ID) | Function | The cash receipts in one or more deposits. One request per deposit |
+| Credit card accounts | Table | Credit card accounts with register balance |
+
+### Financial Edge NXT Accounts Payable additions
+
+| Entry | Kind | What it returns |
+| --- | --- | --- |
+| Purchase order | Table | Purchase order headers |
+| Purchase order line items (by purchase order ID) | Function | Line items of one or more purchase orders. One request per purchase order |
+| Receipt | Table | Goods received against purchase orders |
+| Credit memo | Table | Vendor credit memos |
+| Credit memo invoice applications | Table | Which invoices each credit memo was applied to, and how much |
+
 ### A note on working with function-based entries
 
 Power Query re-evaluates every step of a query from scratch whenever you add or change a step while building a report — this is standard Power Query behavior for any data source, not something specific to this connector. It's barely noticeable for fixed tables, but for function-based entries — and especially the Query feature below, which starts a job on the Query API and polls until it completes — every edit you make while shaping your report re-runs that whole call again, which can make report-building noticeably slow.
