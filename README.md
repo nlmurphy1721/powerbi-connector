@@ -129,6 +129,19 @@ Transaction codes on ledger summaries and journal entries come back as one `tran
 | Credit memo | Table | Vendor credit memos |
 | Credit memo invoice applications | Table | Which invoices each credit memo was applied to, and how much |
 
+### More Financial Edge NXT tables (generated from the API reference)
+
+These come straight from Blackbaud's API reference and are written into `Blackbaud.pq` by `tools/generate_fe_tables.py` (run it with `--reference <folder of API reference .json files>` after editing its `ENTRIES` list):
+
+- **General Ledger:** Classes, Journal codes, Project types / statuses / divisions / locations / departments, Account cash flows, Account working capitals, Grant, Grant statuses, Grant types, Grant contacts, Grant projects, Budget by account / project / grant (one request per budget scenario)
+- **Accounts Payable:** Payment terms, Buyers, Staff, FOBs, Products, Ship via, AP departments, Units of measure, Interfund sets, 1099 states, Tax entities, Sales tax items, Activity types, Organization addresses; functions Vendor addresses / contacts / notes / default distributions (by vendor ID) and Invoice adjustments (by invoice ID)
+- **Treasury:** Bank adjustment categories, Credit cards
+- **Fixed Assets** (new folder): Asset, Asset transaction
+- **Receivables** (new folder): Client, AR invoice, Charge, Payment, Credit, Refund, Return, Billing item, Recurring invoice (50 rows per request, so large tables load slowly); function AR invoice line items (by invoice ID)
+- **Statistical Units** (new folder): Unit, Unit counts
+
+Nested records are expanded into `<field>.<subfield>` columns; nested lists are left out.
+
 ### A note on working with function-based entries
 
 Power Query re-evaluates every step of a query from scratch whenever you add or change a step while building a report — this is standard Power Query behavior for any data source, not something specific to this connector. It's barely noticeable for fixed tables, but for function-based entries — and especially the Query feature below, which starts a job on the Query API and polls until it completes — every edit you make while shaping your report re-runs that whole call again, which can make report-building noticeably slow.
