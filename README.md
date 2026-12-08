@@ -68,6 +68,20 @@ Broadly, the connector's Navigator entries fall into two categories:
 - **Fixed tables** — entries like **Constituent (all)**, **Gift**, and **Event** that load directly with no extra input required. These also preview quickly in Power Query's Navigator and query editor, so they're generally the most performant option whenever the data you need is already covered by one.
 - **Function-based entries** — entries like **Constituent (filtered)** and **Event participants (by event ID)** that require you to supply one or more parameters (for example, a constituent code, or an event ID) before they'll return data. The Query folders described below are also function-based: **Query by ID** and **Ad hoc query** each need at least a query ID or query definition to run.
 
+### Raiser's Edge NXT folders are hidden in this fork
+
+This fork is used for Financial Edge NXT only, so the Raiser's Edge NXT folders (Constituents, Gifts, Fundraising, Opportunities, Lists, Events and the Raiser's Edge NXT Query folder) are hidden from the Navigator by `IncludeRaisersEdgeNXT = false` in `Blackbaud.pq`. The Raiser's Edge code is left in place so updates from Blackbaud's upstream repository keep merging cleanly. Set it to `true` to show those folders again.
+
+### Building one connector per Blackbaud environment
+
+Power BI keeps one sign-in per connector, so each Blackbaud environment (database) needs its own renamed copy of the connector, and every shared function name in each copy must be unique. `tools/build_connectors.py` builds those copies from the `Blackbaud` folder:
+
+```
+python tools/build_connectors.py --secrets-root "<folder holding each copy's secrets folder>" --out "<output folder>"
+```
+
+The copies (code, display label, secrets folder) are listed in `tools/connector_copies.json`. Each copy's `client_id.txt`, `client_secret.txt` and `subscription_key.txt` are read from its own local secrets folder, never from the repo. Add `--only SNFTest` to build one copy, or `--check` to verify the renames without writing anything.
+
 ### Financial Edge NXT Accounts Payable
 
 The **Accounts Payable** folder (next to **General Ledger**) has:
@@ -75,6 +89,45 @@ The **Accounts Payable** folder (next to **General Ledger**) has:
 - **Vendor** — every vendor, with its status, balance due, payment method, 1099 flag and primary address.
 - **Invoice** — every invoice, with vendor, invoice date, amount, balance, amount due, approval and post status.
 - **Invoice payments (by invoice ID)** — the payments applied to one invoice. The Accounts Payable API has no payment list, so payments can only be read invoice by invoice: load **Invoice**, filter it down to the invoices you need (for example by `invoice_date`), then use Power Query's **Invoke Custom Function** with this function on the `invoice_id` column and expand the result. Each invoice is a separate API call, so filter first.
+
+### Financial Edge NXT General Ledger additions
+
+| Entry | Kind | What it returns |
+| --- | --- | --- |
+| Fiscal year | Table | One row per fiscal year, with start and end dates and status |
+| Fiscal period | Table | One row per fiscal period (fiscal year, sequence, dates, closed) - use it to build a fiscal calendar |
+| Ledger summary (all fiscal years) | Table | Beginning balance, debits and credits per account, project and fiscal period, for every fiscal year. One request per fiscal year. Summaries only exist for closed or optimized fiscal years |
+| Ledger summary (by fiscal year) | Function | The same, for the fiscal years you name (for example `"2025"`) |
+| Journal entries (by batch ID) | Function | Journal entries in one or more batches, one row per distribution. One request per batch |
+| Transaction distribution (by date range) | Function | Every distribution posted in a date range, across all accounts and projects, optionally limited to one journal or batch |
+| Transaction code values | Table | Every value of every transaction code. One request per transaction code |
+| Account structure | Table | The account number segments, in order |
+| Account segment values | Table | Every value and description of every account segment. One request per segment |
+| Account codes | Table | Account codes with category and class |
+| Funds | Table | Funds with their fund balance account |
+
+Transaction codes on ledger summaries and journal entries come back as one `transaction_code.<name>` column per transaction code.
+
+### Financial Edge NXT Treasury
+
+| Entry | Kind | What it returns |
+| --- | --- | --- |
+| Bank account | Table | Bank accounts with current and reconciled balances |
+| Bank register (all bank accounts) | Table | Every register transaction of every bank account. One request per bank account (more past 500 rows) |
+| Bank register (by date range) | Function | The same, limited to a post date range |
+| Bank deposits, Bank checks, Bank adjustments | Tables | Deposits, checks and adjustments of every bank account. One request per bank account |
+| Cash receipts (by deposit ID) | Function | The cash receipts in one or more deposits. One request per deposit |
+| Credit card accounts | Table | Credit card accounts with register balance |
+
+### Financial Edge NXT Accounts Payable additions
+
+| Entry | Kind | What it returns |
+| --- | --- | --- |
+| Purchase order | Table | Purchase order headers |
+| Purchase order line items (by purchase order ID) | Function | Line items of one or more purchase orders. One request per purchase order |
+| Receipt | Table | Goods received against purchase orders |
+| Credit memo | Table | Vendor credit memos |
+| Credit memo invoice applications | Table | Which invoices each credit memo was applied to, and how much |
 
 ### A note on working with function-based entries
 
